@@ -1,0 +1,35 @@
+/**
+ * For more details on how to configure Wrangler, refer to:
+ * https://developers.cloudflare.com/workers/wrangler/configuration/
+ */
+{
+	"$schema": "node_modules/wrangler/config-schema.json",
+	"name": "tasks",
+	"main": "src/index.ts",
+	"compatibility_date": "2026-11-29",
+	"compatibility_flags": ["global_fetch_strictly_public"],
+	"observability": {
+		"enabled": true
+	},
+	"upload_source_maps": true,
+	/**
+	 * 一个 KV 命名空间即可：全部平台与 v2ex 的账号按 <平台>: 前缀隔离
+	 * （trae: / wb: / qoder: / moss: / v2ex: / atomgit: / codearts:，清单见 src/vault.ts 的 PLATFORMS），
+	 * 通知配置在 notify: 前缀下，域名列表与检测结果也在同一个命名空间里。
+	 * 绑定名必须是 data：代码不再兼容别的绑定名，改成别的名字各接口会提示「未绑定 KV」。
+	 */
+	"kv_namespaces": [
+		{
+			"binding": "data",
+			"id": "8c7d7ee9b6bb4f8fa3ca9f30eaf8d897"
+		}
+	],
+	"triggers": {
+		/**
+		 * Cloudflare 的 cron 只认 UTC（北京时间 = UTC + 8）
+		 *   10 0 * * *  北京 08:10  全部平台 + v2ex + 域名检测
+		 *   20 2 * * *  北京 10:20  各平台补跑（Qoder 的活动 10:00 后才下发；AtomGit 补领上一轮没领到的积分）
+		 */
+		"crons": ["10 0 * * *", "20 2 * * *"]
+	}
+}

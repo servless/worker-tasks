@@ -1,27 +1,26 @@
 {
 	"compilerOptions": {
+		/* Set the JavaScript language version for emitted JavaScript and include compatible library declarations. */
+		"target": "es2024",
+		"lib": ["es2024"],
+		"module": "es2022",
+		"moduleResolution": "Bundler",
+		"resolveJsonModule": true,
+
+		"allowJs": true,
+		"checkJs": false,
 		"noEmit": true,
-		"module": "esnext",
-		"target": "es2020",
-		"lib": [
-			"es2020"
-		],
+		"isolatedModules": true,
+		"allowSyntheticDefaultImports": true,
+		"forceConsistentCasingInFileNames": true,
+
 		"strict": true,
-		"alwaysStrict": true,
-		"preserveConstEnums": true,
-		"moduleResolution": "node",
-		"sourceMap": true,
-		"types": [
-			"@cloudflare/workers-types"
-		],
-		"noImplicitAny": false
+		/* 平台模块从参考实现移植，保留隐式 any 以降低迁移噪音 */
+		"noImplicitAny": false,
+
+		"skipLibCheck": true,
+		"types": ["./worker-configuration.d.ts", "node"]
 	},
-	"include": [
-		"src"
-	],
-	"exclude": [
-		"node_modules",
-		"dist",
-		"test"
-	]
+	"exclude": ["node_modules", "dist", "test"],
+	"include": ["worker-configuration.d.ts", "src/**/*.ts"]
 }

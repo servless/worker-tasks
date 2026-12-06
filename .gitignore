@@ -5,3 +5,13 @@
 *.log
 
 /dist
+/.wrangler
+/.tmp-build
+
+# wrangler / cloudflare
+.dev.vars*
+!.dev.vars.example
+.env*
+!.env.example
+coverage
+*.tsbuildinfo

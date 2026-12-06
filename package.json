@@ -1,15 +1,21 @@
 {
-	"name": "worker-checkin",
+	"name": "worker-tasks",
 	"version": "0.0.0",
 	"private": true,
 	"scripts": {
 		"deploy": "wrangler deploy",
-		"dev": "wrangler dev --local",
-		"start-stackblitz": "WRANGLER_SEND_METRICS=false wrangler dev src/index.ts --local",
-		"test": "vitest"
+		"dev": "wrangler dev",
+		"dev:local": "wrangler dev --port 17388 --test-scheduled",
+		"dev:proxy": "node scripts/v2ex-proxy.mjs",
+		"start": "wrangler dev",
+		"test": "vitest run",
+		"test:watch": "vitest",
+		"cf-typegen": "wrangler types"
 	},
 	"devDependencies": {
-		"@cloudflare/workers-types": "^3.0.0",
-		"vitest": "^0.24.5"
+		"@types/node": "^26.6.11",
+		"typescript": "^5.5.2",
+		"vitest": "^3.2.4",
+		"wrangler": "^4.171.0"
 	}
 }
