@@ -249,8 +249,8 @@ async function runOne(env: any, acct: NeteaseAccount, { force = false } = {}): P
   switch (outcome) {
     case "claimed":
     case "already": {
-      // 累计签到：每个自然日只计一次，重复运行不重复计
-      if (acct.signinCountDate !== today) {
+      // 累计签到只统计系统真实签成的次数：上游说「今日已签」（比如添加前用户自己已签过）时不加计
+      if (outcome === "claimed" && acct.signinCountDate !== today) {
         acct.totalSigned = Number(acct.totalSigned || 0) + 1
         acct.signinCountDate = today
       }

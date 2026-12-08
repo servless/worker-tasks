@@ -151,17 +151,19 @@ describe("网易云每日签到", () => {
     expect(acct.yunbei).toBe(7)
   })
 
-  it("今日已签：sign=false 按跳过处理，不重复计累计", async () => {
+  it("今日已签：sign=false 按跳过处理，且不虚计累计签到", async () => {
     const env = envWith(fakeKV())
-    await addOk(env)
+    // 添加时上游就返回「今日已签」：比如用户在系统之外自己签过了
+    await addOk(env, COOKIE_TEXT, undefined, { code: 200, data: { sign: false, yunbeiNum: 0 } })
     mockNetease({ code: 200, data: { sign: false, yunbeiNum: 0 } })
 
     const r = await Netease.fetch(post("/api/run?force=1", {}), env, ctx)
     const j = await r.json() as any
     expect(j.results[0]).toMatchObject({ state: "skipped" })
     expect(j.results[0].msg).toContain("今日已签到")
+    // 上游说「今日已签」时系统没有实际签到动作，累计签到不增加
     const acct = (await (await Netease.fetch(get("/api/list"), env, ctx)).json() as any).accounts[0]
-    expect(acct.totalSigned).toBe(1)
+    expect(acct.totalSigned).toBe(0)
   })
 
   it("登录态失效：code 301 按 Cookie 失效处理", async () => {
