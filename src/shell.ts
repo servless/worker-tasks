@@ -4,14 +4,15 @@ import Qoder from "./platforms/qoder"
 import Moss from "./platforms/moss"
 import Atomgit from "./platforms/atomgit"
 import Codearts from "./platforms/codearts"
+import Netease from "./platforms/netease"
 import { kvFor, rawKV } from "./core/kv"
 import { json } from "./core/http"
 import { bjIso } from "./core/time"
 import { notifyRun } from "./notify/report"
-import { runV2exAll } from "./checkin/v2ex"
+import { runV2exAll } from "./platforms/v2ex/index"
 import { runDomainCheck } from "./find/domain"
 
-export { Trae, WorkBuddy, Qoder, Moss, Atomgit, Codearts }
+export { Trae, WorkBuddy, Qoder, Moss, Atomgit, Codearts, Netease }
 
 export function traeEnv(env: any) {
   return {
@@ -80,6 +81,16 @@ export function codeartsEnv(env: any) {
   }
 }
 
+/** 网易云音乐模块与 MoSS 同理：自己加 netease: 前缀，这里传未加前缀的原始 KV */
+export function neteaseEnv(env: any) {
+  return {
+    data: rawKV(env),
+    MASTER_KEY: env?.MASTER_KEY,
+    ADMIN_TOKEN: env?.ADMIN_TOKEN,
+    CRON_SECRET: env?.CRON_SECRET,
+  }
+}
+
 /** 子模块只认 request.url 上的 path，这里按前缀改写后转发 */
 export function repath(request: Request, path: string): Request {
   const u = new URL(request.url)
@@ -117,6 +128,7 @@ export async function runAll(env: any, origin: string, force: boolean, withDomai
     ["moss", Moss, mossEnv(env)],
     ["atomgit", Atomgit, atomgitEnv(env)],
     ["codearts", Codearts, codeartsEnv(env)],
+    ["netease", Netease, neteaseEnv(env)],
   ] as const) {
     try {
       out[key] = await runPlatform(mod as PlatformModule, e, origin, force)

@@ -515,7 +515,7 @@ async function sendNtfy(cfg: any, text, opts?: any) {
  * 汇总里逐个列出的签到平台（v2ex 另有一段）。
  * 键必须覆盖平台清单里除 v2ex 外的每一个平台：新增平台后漏加这里，类型检查不过，而不是悄悄不出现在通知里。
  */
-const PLATFORM_LABEL: Record<Exclude<Platform, 'v2ex'>, string> = { trae: 'Trae', wb: 'WorkBuddy', qoder: 'Qoder', moss: 'MoSS', atomgit: 'AtomGit', codearts: 'CodeArts' };
+const PLATFORM_LABEL: Record<Exclude<Platform, 'v2ex'>, string> = { trae: 'Trae', wb: 'WorkBuddy', qoder: 'Qoder', moss: 'MoSS', atomgit: 'AtomGit', codearts: 'CodeArts', netease: '网易云音乐' };
 
 function tally(d) {
   const rs = Array.isArray(d?.results) ? d.results : [];

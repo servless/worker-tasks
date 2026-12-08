@@ -131,12 +131,14 @@ async function handleList(env: any) {
   for (const meta of await store(env).list()) {
     const a = await readAccount(env, meta.id)
     if (!a) continue
-    // 当天已签的启用账号：刷新列表时顺带再查一次余额（一分钟内不重复，查询失败保持原值）
-    if (!isDisabled(a) && a.lastOkDate === today && now - Number(a.creditsAt || 0) >= CREDITS_TTL) {
+    // 刷新列表时顺带再查一次余额（一分钟内不重复；上次没查到时下次刷新立即重试）
+    if (!isDisabled(a) && now - Number(a.creditsAt || 0) >= CREDITS_TTL) {
       const bal = await overview(a).then(creditsOf).catch(() => null)
-      if (bal != null) a.credits = bal
-      a.creditsAt = now
-      await store(env).put(a)
+      if (bal != null) {
+        a.credits = bal
+        a.creditsAt = now
+        await store(env).put(a)
+      }
     }
     out.push({
       id: a.id,

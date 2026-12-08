@@ -35,10 +35,16 @@ const server = http.createServer((req, res) => {
       const r = await undiciFetch(url, {
         method: body.method || "GET",
         headers: body.headers || {},
+        body: body.body,
         dispatcher,
-        redirect: "follow",
+        redirect: body.redirect || "follow",
       })
-      out = { status: r.status, body: await r.text() }
+      out = {
+        status: r.status,
+        body: await r.text(),
+        setCookie: r.headers.getSetCookie(),
+        location: r.headers.get("location") || undefined,
+      }
     } catch (e) {
       out = { error: String(e?.message || e) }
     }

@@ -1,4 +1,4 @@
-import { addV2ex, listV2ex, removeV2ex, renameV2ex, runV2exAll } from "./checkin/v2ex"
+import { addV2ex, listV2ex, previewV2exTotp, removeV2ex, renameV2ex, runV2exAll, setV2exTotp } from "./platforms/v2ex/index"
 import { BackupError } from "./backup/envelope"
 import { exportBackup } from "./backup/export"
 import { importBackup } from "./backup/restore"
@@ -12,6 +12,7 @@ import {
   Atomgit,
   Codearts,
   Moss,
+  Netease,
   Qoder,
   Trae,
   WorkBuddy,
@@ -19,6 +20,7 @@ import {
   codeartsEnv,
   errorResponse,
   mossEnv,
+  neteaseEnv,
   qoderEnv,
   repath,
   runAll,
@@ -190,7 +192,7 @@ export default {
         const a = requireAdmin(request, env)
         if (!a.ok) return a.res!
         const body = await readBody(request)
-        const r: any = await addV2ex(env, body?.cookie, body?.label)
+        const r: any = await addV2ex(env, body?.cookie, body?.label, body?.totpSecret)
         return json(r, r.error ? 400 : 200)
       }
 
@@ -207,6 +209,23 @@ export default {
         if (!a.ok) return a.res!
         const body = await readBody(request)
         const r: any = await removeV2ex(env, String(body?.id || ""))
+        return json(r, r.error ? 400 : 200)
+      }
+
+      // 给已有账号补、改或清除 TOTP 密钥：密钥留空表示清除
+      if (path === "/v2ex/api/totp" && method === "POST") {
+        const a = requireAdmin(request, env)
+        if (!a.ok) return a.res!
+        const body = await readBody(request)
+        const r: any = await setV2exTotp(env, String(body?.id || ""), String(body?.totpSecret || ""))
+        return json(r, r.error ? 400 : 200)
+      }
+
+      // 两步验证诊断：当前与相邻时间窗的动态码，和手机验证器比对定位时间偏差或密钥错误
+      if (path === "/v2ex/api/totp-preview" && method === "GET") {
+        const a = requireAdmin(request, env)
+        if (!a.ok) return a.res!
+        const r: any = await previewV2exTotp(env, url.searchParams.get("id") || "")
         return json(r, r.error ? 400 : 200)
       }
 
@@ -272,7 +291,8 @@ export default {
         path === "/qoder" ||
         path === "/moss" ||
         path === "/atomgit" ||
-        path === "/codearts"
+        path === "/codearts" ||
+        path === "/netease"
       ) {
         return Response.redirect(url.origin + "/", 302)
       }
@@ -293,6 +313,9 @@ export default {
       }
       if (path.startsWith("/codearts/")) {
         return relay(Codearts.fetch(repath(request, path.slice(9) || "/"), codeartsEnv(env), ctx))
+      }
+      if (path.startsWith("/netease/")) {
+        return relay(Netease.fetch(repath(request, path.slice(8) || "/"), neteaseEnv(env), ctx))
       }
 
       return json({ error: "not found" }, 404)

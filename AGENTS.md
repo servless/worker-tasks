@@ -12,7 +12,7 @@
 | `src/shell.ts` | 平台模块的环境适配（`traeEnv` 等）与整轮运行 `runAll` |
 | `src/vault.ts` | 平台清单 `PLATFORMS`、共享的账号存储 `vaultFor`、同账号判重与凭据覆盖 |
 | `src/platforms/<平台>/` | 各平台模块，对外只导出 `fetch`，各自带测试 |
-| `src/checkin/v2ex.ts` | v2ex 签到 |
+| `src/platforms/v2ex/` | v2ex 签到 |
 | `src/find/domain.ts` | 域名可注册检测 |
 | `src/notify/` | 通知渠道的发送与汇总文本 `formatReport` |
 | `src/backup/` | 备份的导出与导入 |
@@ -32,6 +32,7 @@
 | AtomGit | `atomgit` | `atomgit:` | 粘贴 Cookie |
 | CodeArts | `codearts` | `codearts:` | 粘贴 Cookie |
 | v2ex | `v2ex` | `v2ex:` | 粘贴 Cookie |
+| 网易云音乐 | `netease` | `netease:` | 粘贴 Cookie |
 
 域名检测没有账号，不在这张清单里，键是 `domains` 与 `domain:state`。
 

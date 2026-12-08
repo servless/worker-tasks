@@ -170,7 +170,7 @@ export const PAGE = `<!DOCTYPE html>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>任务控制台 · Trae + WorkBuddy + Qoder + MoSS + AtomGit + CodeArts</title>
+<title>任务控制台 · Trae + WorkBuddy + Qoder + MoSS + AtomGit + CodeArts + 网易云音乐</title>
 <style>
   :root{
     --bg:#eef1f5;--glow-a:rgba(16,160,110,.11);--glow-b:rgba(56,110,220,.09);--grid:rgba(15,23,42,.035);
@@ -447,6 +447,7 @@ export const PAGE = `<!DOCTYPE html>
       <button class="tab" data-tab="moss">MoSS <b id="cntMoss">0</b></button>
       <button class="tab" data-tab="atomgit">AtomGit <b id="cntAtomgit">0</b></button>
       <button class="tab" data-tab="codearts">CodeArts <b id="cntCodearts">0</b></button>
+      <button class="tab" data-tab="netease">网易云 <b id="cntNetease">0</b></button>
       <button class="tab" data-tab="v2ex">v2ex <b id="cntV2ex">0/0</b></button>
       <button class="tab" data-tab="domain">域名 <b id="cntDomain">0/0</b></button>
     </nav>
@@ -621,6 +622,34 @@ export const PAGE = `<!DOCTYPE html>
       </div>
     </section>
 
+    <section class="panel" id="panel-netease" hidden>
+      <div class="grid">
+        <div class="col">
+          <div class="card actions">
+            <button class="pri" data-run="netease">立即签到</button>
+            <button data-refresh="netease">刷新</button>
+            <div class="err" id="err-netease"></div>
+          </div>
+          <div class="card">
+            <div class="card-head"><h2>网易云账号</h2><span class="meta" id="lastRun-netease">—</span></div>
+            <div class="list" id="list-netease"><div class="empty">加载中…</div></div>
+          </div>
+        </div>
+        <div class="col">
+          <div class="card">
+            <div class="card-head"><h2>Cookie 配置</h2></div>
+            <div class="hint">先在浏览器登录 music.163.com，再从开发者工具（F12 → Network → 任一请求 → Request Headers 里的 Cookie）复制整段 Cookie 粘贴到下面；会话只依赖其中的 MUSIC_U 字段，保存时会自动精简。Cookie 加密保存，界面不回显明文。添加后会立刻签到一次，结果直接显示在列表里。可添加多个账号。</div>
+            <div class="nv-row" style="margin-top:10px"><span>备注</span><input id="neteaseLabel" placeholder="可选，如 主号" autocomplete="off"></div>
+            <textarea id="neteaseCookie" placeholder="粘贴 music.163.com 的完整 Cookie" autocomplete="off"></textarea>
+            <div class="row" style="margin-top:8px">
+              <button class="pri" id="neteaseAdd">添加账号</button>
+            </div>
+            <div class="err" id="neteaseCookieErr"></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
     <section class="panel" id="panel-v2ex" hidden>
       <div class="grid">
         <div class="col">
@@ -637,9 +666,10 @@ export const PAGE = `<!DOCTYPE html>
         <div class="col">
           <div class="card">
             <div class="card-head"><h2>Cookie 配置</h2></div>
-            <div class="hint">从浏览器开发者工具里复制 v2ex.com 的 Cookie，整段粘贴到下面。可添加多个账号，Cookie 加密保存，界面不回显明文。</div>
+            <div class="hint">从浏览器开发者工具里复制 v2ex.com 的 Cookie，整段粘贴到下面。可添加多个账号，Cookie 加密保存，界面不回显明文。账号开启了两步验证时，请求 IP 变化会被要求二次验证，需要再填 TOTP 密钥（v2ex 设置 → 两步验证里展示的 Base32 密钥）自动过验证。</div>
             <div class="nv-row" style="margin-top:10px"><span>备注</span><input id="v2exLabel" placeholder="可选，如 主号" autocomplete="off"></div>
             <textarea id="v2exCookie" placeholder="复制 v2ex.com 的完整 Cookie" autocomplete="off"></textarea>
+            <div class="nv-row" style="margin-top:8px"><span>TOTP 密钥</span><input id="v2exTotp" placeholder="可选，开启两步验证的账号才需要" autocomplete="off"></div>
             <div class="row" style="margin-top:8px">
               <button class="pri" id="v2exAdd">添加账号</button>
             </div>
@@ -681,7 +711,7 @@ export const PAGE = `<!DOCTYPE html>
 <script>
 var $ = function(s){ return document.querySelector(s); };
 var PWD_KEY = 'signin-admin-pwd';
-var state = { tok:'', tab:'trae', data:{ trae:null, wb:null, qoder:null, moss:null, atomgit:null, codearts:null, v2ex:null } };
+var state = { tok:'', tab:'trae', data:{ trae:null, wb:null, qoder:null, moss:null, atomgit:null, codearts:null, netease:null, v2ex:null } };
 
 function esc(s){ return String(s==null?'':s).replace(/[&<>"]/g, function(c){
   return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c];
@@ -1083,7 +1113,7 @@ function login(password){
 function logout(msg){
   stopWbQr(); stopQoderQr();
   state.tok = '';
-  state.data = { trae:null, wb:null, qoder:null, moss:null, atomgit:null, codearts:null, v2ex:null };
+  state.data = { trae:null, wb:null, qoder:null, moss:null, atomgit:null, codearts:null, netease:null, v2ex:null };
   localStorage.removeItem(PWD_KEY);
   $('#pwd').value = '';
   $('#list-trae').innerHTML = '<div class="empty">加载中…</div>';
@@ -1093,7 +1123,7 @@ function logout(msg){
   $('#list-atomgit').innerHTML = '<div class="empty">加载中…</div>';
   $('#list-codearts').innerHTML = '<div class="empty">加载中…</div>';
   $('#statAll').textContent = '—';
-  showErr('trae',''); showErr('wb',''); showErr('qoder',''); showErr('moss',''); showErr('atomgit',''); showErr('codearts','');
+  showErr('trae',''); showErr('wb',''); showErr('qoder',''); showErr('moss',''); showErr('atomgit',''); showErr('codearts',''); showErr('netease','');
   setLoginErr(msg || '');
   $('#mainView').hidden = true;
   $('#loginView').hidden = false;
@@ -1253,6 +1283,36 @@ function renderCodearts(d){
 function tagCodearts(a){
   if(a.signedToday) return '<span class="tag t-ok">已签</span>';
   if(a.lastState==='token_dead') return '<span class="tag t-bad">Cookie 失效</span>';
+  if(a.lastState==='error') return '<span class="tag t-bad">失败</span>';
+  if(a.lastState==='skipped') return '<span class="tag t-ok">今日已完成</span>';
+  return '<span class="tag t-idle">今日未做</span>';
+}
+
+/* 网易云的列表渲染与状态词：结构与 CodeArts 一致，少一列余额 */
+function renderNetease(d){
+  var box = $('#list-netease');
+  state.data.netease = d;
+  $('#lastRun-netease').textContent = lastRunOf(d.accounts);
+  $('#cntNetease').textContent = ratioOf(d.accounts);
+  if(!d.accounts.length){ box.innerHTML = '<div class="empty">还没有账号，右侧粘贴 Cookie 添加</div>'; return; }
+  box.innerHTML = '<table><thead><tr><th>备注</th><th>状态</th><th>余额</th><th>累计签到</th><th>上次运行</th><th></th></tr></thead><tbody>'
+    + d.accounts.map(function(a){
+        return rowOpen(a)
+          + '<td class="labcell" data-label="备注">' + labCellHtml('netease', a.id, a.label) + '</td>'
+          + stateCellHtml(a, tagNetease(a), a.lastMsg || '')
+          + '<td class="num" data-label="余额">' + (a.yunbei!=null ? a.yunbei : '—') + '</td>'
+          + '<td class="num" data-label="累计签到">' + (a.totalSigned ? a.totalSigned + ' 次' : '—') + '</td>'
+          + '<td class="time" data-label="上次运行">' + (a.lastRun ? esc(a.lastRun.replace('T',' ').slice(5,16)) : '—') + '</td>'
+          + opsHtml('netease', a)
+          + '</tr>';
+      }).join('') + '</tbody></table>';
+  bindDel();
+}
+
+/* 网易云的状态词：与 CodeArts 同款，服务端给 signedToday 与 lastState */
+function tagNetease(a){
+  if(a.signedToday) return '<span class="tag t-ok">已签</span>';
+  if(a.lastState==='token_dead') return '<span class="tag t-bad">登录失效</span>';
   if(a.lastState==='error') return '<span class="tag t-bad">失败</span>';
   if(a.lastState==='skipped') return '<span class="tag t-ok">今日已完成</span>';
   return '<span class="tag t-idle">今日未做</span>';
@@ -1419,7 +1479,7 @@ function renderDomain(d){
 }
 
 function renderStat(){
-  var loaded = ['trae','wb','qoder','moss','atomgit','codearts'].filter(function(k){ return state.data[k]; });
+  var loaded = ['trae','wb','qoder','moss','atomgit','codearts','netease'].filter(function(k){ return state.data[k]; });
   if(!loaded.length){ $('#statAll').textContent = '—'; return; }
   var all = [];
   loaded.forEach(function(k){ all = all.concat(state.data[k].accounts || []); });
@@ -1431,11 +1491,11 @@ function renderStat(){
 /* ---------------- 加载与签到 ---------------- */
 
 var API_URL = {
-  list:  { trae:'/trae/api/list', wb:'/wb/api/list', qoder:'/qoder/api/list', moss:'/moss/api/list', atomgit:'/atomgit/api/list', codearts:'/codearts/api/list', v2ex:'/v2ex/api/list', domain:'/domain/api/list' },
-  run:   { trae:'/trae/api/run?force=1', wb:'/wb/api/run?force=1', qoder:'/qoder/api/run?force=1', moss:'/moss/api/run?force=1', atomgit:'/atomgit/api/run?force=1', codearts:'/codearts/api/run?force=1', v2ex:'/v2ex/api/run?force=1', domain:'/domain/api/run' },
-  rename:{ trae:'/trae/api/rename', wb:'/wb/api/rename', qoder:'/qoder/api/rename', moss:'/moss/api/rename', atomgit:'/atomgit/api/rename', codearts:'/codearts/api/rename', v2ex:'/v2ex/api/rename' },
-  remove:{ trae:'/trae/api/accounts/remove', wb:'/wb/api/remove', qoder:'/qoder/api/remove', moss:'/moss/api/remove', atomgit:'/atomgit/api/remove', codearts:'/codearts/api/remove', v2ex:'/v2ex/api/remove' },
-  name:  { trae:'Trae', wb:'WorkBuddy', qoder:'Qoder', moss:'MoSS', atomgit:'AtomGit', codearts:'CodeArts' }
+  list:  { trae:'/trae/api/list', wb:'/wb/api/list', qoder:'/qoder/api/list', moss:'/moss/api/list', atomgit:'/atomgit/api/list', codearts:'/codearts/api/list', netease:'/netease/api/list', v2ex:'/v2ex/api/list', domain:'/domain/api/list' },
+  run:   { trae:'/trae/api/run?force=1', wb:'/wb/api/run?force=1', qoder:'/qoder/api/run?force=1', moss:'/moss/api/run?force=1', atomgit:'/atomgit/api/run?force=1', codearts:'/codearts/api/run?force=1', netease:'/netease/api/run?force=1', v2ex:'/v2ex/api/run?force=1', domain:'/domain/api/run' },
+  rename:{ trae:'/trae/api/rename', wb:'/wb/api/rename', qoder:'/qoder/api/rename', moss:'/moss/api/rename', atomgit:'/atomgit/api/rename', codearts:'/codearts/api/rename', netease:'/netease/api/rename', v2ex:'/v2ex/api/rename' },
+  remove:{ trae:'/trae/api/accounts/remove', wb:'/wb/api/remove', qoder:'/qoder/api/remove', moss:'/moss/api/remove', atomgit:'/atomgit/api/remove', codearts:'/codearts/api/remove', netease:'/netease/api/remove', v2ex:'/v2ex/api/remove' },
+  name:  { trae:'Trae', wb:'WorkBuddy', qoder:'Qoder', moss:'MoSS', atomgit:'AtomGit', codearts:'CodeArts', netease:'网易云音乐', v2ex:'v2ex' }
 };
 
 function load(p){
@@ -1446,6 +1506,7 @@ function load(p){
       else if(p === 'moss') renderMoss(d);
       else if(p === 'atomgit') renderAtomgit(d);
       else if(p === 'codearts') renderCodearts(d);
+      else if(p === 'netease') renderNetease(d);
       else if(p === 'v2ex') renderV2ex(d);
       else if(p === 'domain') renderDomain(d);
       else renderQoder(d);
@@ -1457,7 +1518,7 @@ function load(p){
 }
 
 function loadAll(){
-  return Promise.all([load('trae'), load('wb'), load('qoder'), load('moss'), load('atomgit'), load('codearts'), load('v2ex'), load('domain')]);
+  return Promise.all([load('trae'), load('wb'), load('qoder'), load('moss'), load('atomgit'), load('codearts'), load('netease'), load('v2ex'), load('domain')]);
 }
 
 /* ---------------- 手动刷新 ---------------- */
@@ -1541,23 +1602,23 @@ function runOne(p){
 function runAll(){
   var btn = $('#runAll');
   btn.disabled = true; btn.textContent = '签到中…';
-  showErr('trae',''); showErr('wb',''); showErr('atomgit',''); showErr('codearts','');
+  /* 全部平台的结果统一走 Toast：不写进任何单一平台的面板错误区 */
+  toast('正在执行全部签到…', 'busy');
   api('/api/run-all?force=1', { method:'POST', body:'{}' })
     .then(function(d){
       var lines = [];
-      ['trae','wb','qoder','moss','atomgit','codearts'].forEach(function(k){
+      ['trae','wb','qoder','moss','atomgit','codearts','netease','v2ex'].forEach(function(k){
         var r = d[k] || {};
-        if(r.error){ lines.push(API_URL.name[k] + ': ' + r.error); return; }
+        if(r.error){ lines.push((API_URL.name[k] || k) + ': ' + r.error); return; }
         (r.results || []).forEach(function(x){
           if(x.state==='error' || x.state==='token_dead') lines.push(x.label + ': ' + x.msg);
         });
       });
-      if(lines.length){
-        showErr('trae', lines.join('\\n'));
-      }
+      if(lines.length) toast(lines, 'err');
+      else toast('全部签到完成，各平台均无异常');
       return loadAll();
     })
-    .catch(function(e){ showErr('trae', e); })
+    .catch(function(e){ toast(String(e.message || e), 'err'); })
     .then(function(){ btn.disabled = false; btn.textContent = '全部签到'; });
 }
 
@@ -1568,7 +1629,7 @@ document.querySelectorAll('.tab').forEach(function(t){
     var p = t.dataset.tab;
     state.tab = p;
     document.querySelectorAll('.tab').forEach(function(x){ x.classList.toggle('on', x === t); });
-    ['trae','wb','qoder','moss','atomgit','codearts','v2ex','domain'].forEach(function(k){ $('#panel-' + k).hidden = p !== k; });
+    ['trae','wb','qoder','moss','atomgit','codearts','netease','v2ex','domain'].forEach(function(k){ $('#panel-' + k).hidden = p !== k; });
     /* 记到地址栏：F5 之后仍停在这个标签页 */
     history.replaceState(null, '', '#' + p);
   };
@@ -1577,7 +1638,7 @@ document.querySelectorAll('.tab').forEach(function(t){
 /* 从地址栏恢复上次选中的标签页（没有或无效时用默认的 Trae） */
 (function(){
   var p = (location.hash || '').replace('#', '');
-  if (['trae','wb','qoder','moss','atomgit','codearts','v2ex','domain'].indexOf(p) >= 0 && p !== 'trae') {
+  if (['trae','wb','qoder','moss','atomgit','codearts','netease','v2ex','domain'].indexOf(p) >= 0 && p !== 'trae') {
     var t = document.querySelector('.tab[data-tab="' + p + '"]');
     if (t) t.click();
   }
@@ -1798,8 +1859,8 @@ $('#v2exAdd').onclick = function(){
   btn.disabled = true;
   $('#v2exCookieErr').textContent = '';
   api('/v2ex/api/add', { method:'POST', body:JSON.stringify({
-    cookie:$('#v2exCookie').value.trim(), label:$('#v2exLabel').value.trim() }) })
-    .then(function(){ $('#v2exCookie').value = ''; $('#v2exLabel').value = ''; return load('v2ex'); })
+    cookie:$('#v2exCookie').value.trim(), label:$('#v2exLabel').value.trim(), totpSecret:$('#v2exTotp').value.trim() }) })
+    .then(function(){ $('#v2exCookie').value = ''; $('#v2exLabel').value = ''; $('#v2exTotp').value = ''; return load('v2ex'); })
     .catch(function(e){ $('#v2exCookieErr').textContent = String(e.message || e); })
     .then(function(){ btn.disabled = false; });
 };
@@ -1862,6 +1923,23 @@ $('#codeartsAdd').onclick = function(){
       return load('codearts');
     })
     .catch(function(e){ $('#codeartsCookieErr').textContent = String(e.message || e); })
+    .then(function(){ btn.disabled = false; btn.textContent = '添加账号'; });
+};
+
+$('#neteaseAdd').onclick = function(){
+  var btn = this;
+  btn.disabled = true; btn.textContent = '保存并签到…';
+  $('#neteaseCookieErr').textContent = '';
+  api('/netease/api/add', { method:'POST', body:JSON.stringify({
+    cookie:$('#neteaseCookie').value.trim(), label:$('#neteaseLabel').value.trim() }) })
+    .then(function(d){
+      $('#neteaseCookie').value = ''; $('#neteaseLabel').value = '';
+      /* 保存即签到一轮：结果直接来自平台，没签成的原因原样提示 */
+      var ok = d.state === 'checked' || d.state === 'skipped';
+      toast('已保存为「' + d.label + '」，' + (d.msg || d.state), !ok);
+      return load('netease');
+    })
+    .catch(function(e){ $('#neteaseCookieErr').textContent = String(e.message || e); })
     .then(function(){ btn.disabled = false; btn.textContent = '添加账号'; });
 };
 

@@ -2,7 +2,7 @@ import { kvFor, type KVLike } from "./core/kv"
 import { openRecord, sealRecord } from "./core/crypto"
 
 /** 共享 vault 支持的平台，也是账号记录在 KV 中的键前缀 */
-export const PLATFORMS = ["trae", "wb", "qoder", "moss", "v2ex", "atomgit", "codearts"] as const
+export const PLATFORMS = ["trae", "wb", "qoder", "moss", "v2ex", "atomgit", "codearts", "netease"] as const
 export type Platform = (typeof PLATFORMS)[number]
 
 /** 每个平台独立的 HKDF info，密钥材料互不通用 */
@@ -14,6 +14,7 @@ const INFO: Record<Platform, string> = {
   moss: "moss-signin/v1/account",
   atomgit: "atomgit-daily-tasks/v1/account",
   codearts: "codearts-signin/v1/account",
+  netease: "netease-checkin/v1/account",
 }
 
 const INDEX_KEY = "index:accounts"

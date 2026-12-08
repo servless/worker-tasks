@@ -64,11 +64,11 @@ function makeEnv(master = b64encode(randomBytes(32)), extra: any = {}) {
 }
 
 function emptyAccounts(): Record<Platform, AccountRecord[]> {
-  return { trae: [], wb: [], qoder: [], moss: [], v2ex: [], atomgit: [], codearts: [] }
+  return { trae: [], wb: [], qoder: [], moss: [], v2ex: [], atomgit: [], codearts: [], netease: [] }
 }
 
-/** 早期版本（AtomGit 与 CodeArts 加入之前）导出的备份：账号键只有最初的五个平台 */
-function legacyAccounts(): Record<Exclude<Platform, "atomgit" | "codearts">, AccountRecord[]> {
+/** 早期版本（AtomGit、CodeArts 与网易云音乐加入之前）导出的备份：账号键只有最初的五个平台 */
+function legacyAccounts(): Record<Exclude<Platform, "atomgit" | "codearts" | "netease">, AccountRecord[]> {
   return { trae: [], wb: [], qoder: [], moss: [], v2ex: [] }
 }
 
@@ -138,6 +138,7 @@ async function seedEveryPlatform(env: any) {
   })
   await seedAccount(env, "atomgit", { id: "atomgit-1", label: label("atomgit"), createdAt: 6, lastOkDate: today })
   await seedAccount(env, "codearts", { id: "codearts-1", label: label("codearts"), createdAt: 7, lastOkDate: today })
+  await seedAccount(env, "netease", { id: "netease-1", label: label("netease"), createdAt: 8, lastOkDate: today })
 }
 
 function listOn(env: any, platform: string): Promise<any> {
@@ -343,6 +344,7 @@ describe("导出", () => {
       refreshToken: "rt-atomgit",
     })
     await seedAccount(env, "codearts", { id: "codearts-1", label: "CodeArts", createdAt: 7, cookie: "a=1" })
+    await seedAccount(env, "netease", { id: "netease-1", label: "网易云音乐", createdAt: 8, cookie: "a=1" })
     const notify = { telegram: { enabled: true, token: "tg-token", chatId: "1" } }
     await saveNotifyConfig(env, notify)
     await saveDomainNames(env, ["a.com", "b.com"])
@@ -526,7 +528,7 @@ describe("导入", () => {
     }
   })
 
-  it("AtomGit 与 CodeArts 加入之前导出的备份：导入照常成功，其余平台的账号照常写入，这两个平台为空", async () => {
+  it("AtomGit、CodeArts 与网易云音乐加入之前导出的备份：导入照常成功，其余平台的账号照常写入，这些平台为空", async () => {
     const legacy = await sealBackup(PASSWORD, {
       accounts: { ...legacyAccounts(), v2ex: [{ id: "v-1", label: "旧备份里的", createdAt: 1, cookie: "a=1" }] },
       notify: {},
@@ -540,8 +542,9 @@ describe("导入", () => {
     expect(summary.accounts.v2ex).toEqual({ added: 1, skipped: 0, removed: 0 })
     expect(summary.accounts.atomgit).toEqual({ added: 0, skipped: 0, removed: 0 })
     expect(summary.accounts.codearts).toEqual({ added: 0, skipped: 0, removed: 0 })
+    expect(summary.accounts.netease).toEqual({ added: 0, skipped: 0, removed: 0 })
     expect(await vaultFor(target, "v2ex").get("v-1")).toMatchObject({ label: "旧备份里的" })
-    for (const platform of ["atomgit", "codearts"] as const) expect(await vaultFor(target, platform).list()).toEqual([])
+    for (const platform of ["atomgit", "codearts", "netease"] as const) expect(await vaultFor(target, platform).list()).toEqual([])
     // 早期备份里不带启用状态的域名也照常带入
     expect(await getDomainRecords(target)).toEqual([{ name: "old.com", enabled: true }])
   })
@@ -784,7 +787,7 @@ describe("导入", () => {
     expect(await importBackup(fresh, envelope, PASSWORD)).toEqual({
       ok: true,
       mode: "merge",
-      accounts: { trae: one, wb: none, qoder: none, moss: none, v2ex: none, atomgit: none, codearts: none },
+      accounts: { trae: one, wb: none, qoder: none, moss: none, v2ex: none, atomgit: none, codearts: none, netease: none },
       notify: "none",
       domains: { imported: 1, added: 1, replaced: false },
     })
@@ -799,7 +802,7 @@ describe("导入", () => {
     expect(await importBackup(occupied, envelope, PASSWORD, "replace")).toEqual({
       ok: true,
       mode: "replace",
-      accounts: { trae: one, wb: none, qoder: none, moss: none, v2ex: none, atomgit: none, codearts: none },
+      accounts: { trae: one, wb: none, qoder: none, moss: none, v2ex: none, atomgit: none, codearts: none, netease: none },
       notify: "none",
       domains: { imported: 1, added: 0, replaced: true },
     })

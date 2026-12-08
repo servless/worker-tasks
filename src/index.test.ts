@@ -263,10 +263,10 @@ describe("Worker 入口", () => {
       expect(text).toContain("'" + path + "'")
     }
     // 接口地址表、加载、顶栏合计、全部签到、标签切换五处都要带上 moss
-    expect(text).toContain("[load('trae'), load('wb'), load('qoder'), load('moss'), load('atomgit'), load('codearts'), load('v2ex'), load('domain')]")
-    expect(text).toContain("['trae','wb','qoder','moss','atomgit','codearts'].filter")
-    expect(text).toContain("['trae','wb','qoder','moss','atomgit','codearts'].forEach")
-    expect(text).toContain("['trae','wb','qoder','moss','atomgit','codearts','v2ex','domain'].forEach")
+    expect(text).toContain("[load('trae'), load('wb'), load('qoder'), load('moss'), load('atomgit'), load('codearts'), load('netease'), load('v2ex'), load('domain')]")
+    expect(text).toContain("['trae','wb','qoder','moss','atomgit','codearts','netease'].filter")
+    expect(text).toContain("['trae','wb','qoder','moss','atomgit','codearts','netease','v2ex'].forEach")
+    expect(text).toContain("['trae','wb','qoder','moss','atomgit','codearts','netease','v2ex','domain'].forEach")
     expect(text).toContain("function renderMoss(d)")
     expect(text).toContain("else if(p === 'moss') renderMoss(d);")
     // 保存即签到：添加后的提示按签到结果分支；没带刷新令牌的提示在已签行也接在「+N」后面
@@ -431,13 +431,13 @@ describe("Worker 入口", () => {
       expect(text).toContain("'" + path + "'")
     }
     // 接口地址表、加载、顶栏合计、全部签到、标签切换、退出登录、备份导入摘要，每一处平台遍历都要带上 atomgit
-    expect(text).toContain("[load('trae'), load('wb'), load('qoder'), load('moss'), load('atomgit'), load('codearts'), load('v2ex'), load('domain')]")
-    expect(text).toContain("['trae','wb','qoder','moss','atomgit','codearts'].filter")
-    expect(text).toContain("['trae','wb','qoder','moss','atomgit','codearts'].forEach")
-    expect(text).toContain("['trae','wb','qoder','moss','atomgit','codearts','v2ex','domain'].forEach")
+    expect(text).toContain("[load('trae'), load('wb'), load('qoder'), load('moss'), load('atomgit'), load('codearts'), load('netease'), load('v2ex'), load('domain')]")
+    expect(text).toContain("['trae','wb','qoder','moss','atomgit','codearts','netease'].filter")
+    expect(text).toContain("['trae','wb','qoder','moss','atomgit','codearts','netease','v2ex'].forEach")
+    expect(text).toContain("['trae','wb','qoder','moss','atomgit','codearts','netease','v2ex','domain'].forEach")
     expect(text).toContain("function renderAtomgit(d)")
     expect(text).toContain("else if(p === 'atomgit') renderAtomgit(d);")
-    expect(text).toContain("moss:null, atomgit:null, codearts:null, v2ex:null }")
+    expect(text).toContain("moss:null, atomgit:null, codearts:null, netease:null, v2ex:null }")
     expect(text).toContain("moss:'MoSS', atomgit:'AtomGit', codearts:'CodeArts', v2ex:'v2ex' }")
   })
 
@@ -1067,7 +1067,7 @@ describe("备份接口", () => {
       expect(await merged.json()).toEqual({
         ok: true,
         mode: "merge",
-        accounts: { trae: none, wb: none, qoder: none, moss: none, v2ex: { added: 1, skipped: 0, removed: 0 }, atomgit: none, codearts: none },
+        accounts: { trae: none, wb: none, qoder: none, moss: none, v2ex: { added: 1, skipped: 0, removed: 0 }, atomgit: none, codearts: none, netease: none },
         notify: "imported",
         domains: { imported: 2, added: 2, replaced: false },
       })

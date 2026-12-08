@@ -13,6 +13,7 @@ const LABEL: Record<Platform, string> = {
   v2ex: "v2ex",
   atomgit: "AtomGit",
   codearts: "CodeArts",
+  netease: "网易云音乐",
 }
 
 /** 下载用的文件名：tasks-backup-<北京时间 YYYYMMDD-HHmm>.json */
