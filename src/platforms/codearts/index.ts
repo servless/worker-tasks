@@ -236,11 +236,13 @@ async function runOne(env: any, acct: CodeartsAccount, { force = false } = {}): 
   }
 }
 
-async function handleRun(env: any, force: boolean) {
+async function handleRun(env: any, force: boolean, only = "") {
   const results: RunResult[] = []
   // 停用的账号本轮不跑，结果里也不出现：定时、外部调度与手动运行一视同仁，强制模式也不例外
   let disabled = 0
   for (const meta of await store(env).list()) {
+    // 调度层按账号拆分运行时只跑指定的那一个
+    if (only && meta.id !== only) continue
     const a = await readAccount(env, meta.id)
     if (!a) continue
     if (isDisabled(a)) {
@@ -282,7 +284,7 @@ const Codearts = {
       if (path === "/api/run" && method === "POST") {
         const a = requireRun(request, env)
         if (!a.ok) return a.res!
-        return handleRun(env, url.searchParams.get("force") === "1")
+        return handleRun(env, url.searchParams.get("force") === "1", url.searchParams.get("id") || "")
       }
 
       const a = requireAdmin(request, env)

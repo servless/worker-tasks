@@ -233,12 +233,14 @@ export async function listDomains(env: any): Promise<{ domains: DomainRow[] }> {
   }
 }
 
-/** 检测启用中的域名。停用的域名不检测、不出现在结果里，只在 disabled 里计数 */
-export async function runDomainCheck(env: any): Promise<{ results: DomainStatus[]; disabled: number }> {
+/** 检测启用中的域名。停用的域名不检测、不出现在结果里，只在 disabled 里计数。names 限定只检测其中几个 */
+export async function runDomainCheck(env: any, names?: string[]): Promise<{ results: DomainStatus[]; disabled: number }> {
   const records = await getDomainRecords(env)
+  const wanted = names?.length ? new Set(names.map(keyOf)) : null
   const results: DomainStatus[] = []
   let disabled = 0
   for (const r of records) {
+    if (wanted && !wanted.has(keyOf(r.name))) continue
     if (isDisabled(r)) {
       disabled++
       continue

@@ -24,6 +24,17 @@
 			"id": "8c7d7ee9b6bb4f8fa3ca9f30eaf8d897"
 		}
 	],
+	/**
+	 * 自绑定：整轮运行拆成多次调用执行，每个账号在自己的调用里跑，
+	 * 单次调用的子请求数因此不随账号数量增长。不配这一项时在同一次调用里跑完，
+	 * 账号多了会撞上 Cloudflare 的子请求上限。
+	 */
+	"services": [
+		{
+			"binding": "self",
+			"service": "tasks"
+		}
+	],
 	"triggers": {
 		/**
 		 * Cloudflare 的 cron 只认 UTC（北京时间 = UTC + 8）

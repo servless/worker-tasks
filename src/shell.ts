@@ -7,10 +7,17 @@ import Codearts from "./platforms/codearts"
 import Netease from "./platforms/netease"
 import { kvFor, rawKV } from "./core/kv"
 import { json } from "./core/http"
-import { bjIso } from "./core/time"
-import { notifyRun } from "./notify/report"
 import { runV2exAll } from "./platforms/v2ex/index"
 import { runDomainCheck } from "./find/domain"
+import {
+  buildResult,
+  startRun,
+  stepRun,
+  waitRun,
+  type RunTask,
+  type UnitExecutor,
+  type UnitResult,
+} from "./runner"
 
 export { Trae, WorkBuddy, Qoder, Moss, Atomgit, Codearts, Netease }
 
@@ -98,71 +105,104 @@ export function repath(request: Request, path: string): Request {
   return new Request(u.toString(), request)
 }
 
-type PlatformModule = { fetch: (request: Request, env: any, ctx: any) => Promise<Response> }
+type PlatformModule = { fetch: (request: Request, env: any, ctx: any) => Promise<Response | undefined> }
 
-/** 以内部请求驱动某个平台的 /api/run，拿到它的汇总 */
-export async function runPlatform(mod: PlatformModule, env: any, origin: string, force: boolean) {
-  const target = new URL("/api/run" + (force ? "?force=1" : ""), origin)
-  // 执行口令：定时任务与外部调度用 ADMIN_TOKEN 或 CRON_SECRET 都行
-  const token = String(env?.ADMIN_TOKEN || env?.CRON_SECRET || "")
+const MODULES: Record<string, [PlatformModule, (env: any) => any]> = {
+  trae: [Trae, traeEnv],
+  wb: [WorkBuddy, wbEnv],
+  qoder: [Qoder, qoderEnv],
+  moss: [Moss, mossEnv],
+  atomgit: [Atomgit, atomgitEnv],
+  codearts: [Codearts, codeartsEnv],
+  netease: [Netease, neteaseEnv],
+}
+
+/** 执行口令：定时任务与外部调度用 ADMIN_TOKEN 或 CRON_SECRET 都行 */
+function runToken(env: any): string {
+  return String(env?.ADMIN_TOKEN || env?.CRON_SECRET || "")
+}
+
+/** 以内部请求驱动某个平台的 /api/run，拿到它的汇总；带 id 时只跑那一个账号 */
+export async function runPlatform(mod: PlatformModule, env: any, origin: string, force: boolean, id = "") {
+  const q = new URLSearchParams()
+  if (force) q.set("force", "1")
+  if (id) q.set("id", id)
+  const query = q.toString()
+  const target = new URL("/api/run" + (query ? "?" + query : ""), origin)
   const req = new Request(target.toString(), {
     method: "POST",
-    headers: { "Content-Type": "application/json", "X-Admin-Token": token },
+    headers: { "Content-Type": "application/json", "X-Admin-Token": runToken(env) },
     body: "{}",
   })
   const res = await mod.fetch(req, env, { waitUntil() {} })
+  if (!res) return { error: "平台没有返回响应" }
   return res.json().catch(() => ({ error: "HTTP " + res.status }))
+}
+
+/** 执行一个任务单元：一个账号或一批域名 */
+export async function executeUnit(env: any, task: RunTask, force: boolean, origin: string): Promise<UnitResult> {
+  if (task.kind === "domains") return await runDomainCheck(env, task.names)
+  if (task.platform === "v2ex") return await runV2exAll(env, force, task.id)
+  const entry = MODULES[task.platform]
+  if (!entry) throw new Error(`未知平台 ${task.platform}`)
+  const [mod, envFor] = entry
+  const data: any = await runPlatform(mod, envFor(env), origin, force, task.id)
+  if (data?.error) throw new Error(String(data.error))
+  return {
+    results: Array.isArray(data?.results) ? data.results : [],
+    disabled: Number(data?.disabled || 0),
+  }
+}
+
+/** 进程内执行：未配置自绑定时用，行为与拆分前一致 */
+export function localExecutor(origin: string): UnitExecutor {
+  return (env, task, force) => executeUnit(env, task, force, origin)
+}
+
+/** 经自绑定调用执行单元：每次调用是一个独立的 Worker invocation，有独立的子请求配额 */
+export function remoteExecutor(origin: string): UnitExecutor {
+  return async (env, task, force, index, runId) => {
+    const target = new URL(`/internal/run/unit?runId=${encodeURIComponent(runId)}&index=${index}`, origin)
+    const res = await env.self.fetch(
+      new Request(target.toString(), { method: "POST", headers: { "X-Admin-Token": runToken(env) } })
+    )
+    const data: any = await res.json().catch(() => ({}))
+    if (!res.ok || data?.error) throw new Error(String(data?.error || `HTTP ${res.status}`))
+    return data as UnitResult
+  }
+}
+
+export const hasSelfBinding = (env: any): boolean => !!env?.self?.fetch
+
+/** 触发下一批：交给自绑定后立即返回，不在当前调用里等它跑完 */
+export async function dispatchStep(env: any, origin: string, runId: string, ctx: any): Promise<void> {
+  const target = new URL(`/internal/run/step?runId=${encodeURIComponent(runId)}`, origin)
+  const p = env.self.fetch(
+    new Request(target.toString(), { method: "POST", headers: { "X-Admin-Token": runToken(env) } })
+  )
+  if (ctx?.waitUntil) ctx.waitUntil(p)
+  else await p
 }
 
 /**
  * 跑一轮全部任务并发出汇总通知。
  * withDomain=true 时连域名检测一起跑（cron / 外部调度用；界面上的「全部签到」
  * 不跑域名检测，因为那一步要走外网、比较慢，界面上有独立的「立即检测」按钮）。
+ *
+ * 整轮拆成多次调用执行：配置了自绑定时每个账号在自己的调用里跑，
+ * 入口只等结果；没配置时在当前调用里跑完（账号多时仍会撞上子请求上限）。
  */
-export async function runAll(env: any, origin: string, force: boolean, withDomain = false) {
-  const out: Record<string, any> = {}
-  for (const [key, mod, e] of [
-    ["trae", Trae, traeEnv(env)],
-    ["wb", WorkBuddy, wbEnv(env)],
-    ["qoder", Qoder, qoderEnv(env)],
-    ["moss", Moss, mossEnv(env)],
-    ["atomgit", Atomgit, atomgitEnv(env)],
-    ["codearts", Codearts, codeartsEnv(env)],
-    ["netease", Netease, neteaseEnv(env)],
-  ] as const) {
-    try {
-      out[key] = await runPlatform(mod as PlatformModule, e, origin, force)
-    } catch (err: any) {
-      out[key] = { error: err?.message || String(err) }
-    }
+export async function runAll(env: any, origin: string, force: boolean, withDomain = false, ctx: any = {}) {
+  const { runId } = await startRun(env, { force, withDomain })
+  if (!hasSelfBinding(env)) {
+    const state = await stepRun(env, runId, localExecutor(origin))
+    return state.result ?? buildResult(state)
   }
-
-  // v2ex 签到
-  try {
-    out.v2ex = await runV2exAll(env, force)
-  } catch (err: any) {
-    out.v2ex = { error: err?.message || String(err) }
-  }
-
-  // 域名可注册状态
-  if (withDomain) {
-    try {
-      out.domain = await runDomainCheck(env)
-    } catch (err: any) {
-      out.domain = { error: err?.message || String(err) }
-    }
-  }
-
-  const result: Record<string, any> = { at: bjIso(), ...out }
-
-  // 通知放在最后：失败只记一笔，不能影响签到结果
-  try {
-    const n: any = await notifyRun(env, result)
-    if (n && n.errors) result.notifyError = n.errors
-  } catch (err: any) {
-    result.notifyError = [String(err?.message || err)]
-  }
-  return result
+  await dispatchStep(env, origin, runId, ctx)
+  const state = await waitRun(env, runId)
+  if (state.done && state.result) return state.result
+  // 等待超时：先返回已完成的部分，剩余任务由后台链跑完并照常发通知
+  return { ...buildResult(state), pending: true }
 }
 
 /** 内部错误统一转 JSON，避免 Worker 直接抛 500 空白响应 */

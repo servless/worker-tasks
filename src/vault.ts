@@ -17,7 +17,7 @@ const INFO: Record<Platform, string> = {
   netease: "netease-checkin/v1/account",
 }
 
-const INDEX_KEY = "index:accounts"
+export const INDEX_KEY = "index:accounts"
 
 export interface AccountMeta {
   id: string

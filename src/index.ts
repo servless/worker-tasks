@@ -4,9 +4,10 @@ import { exportBackup } from "./backup/export"
 import { importBackup } from "./backup/restore"
 import { addDomain, listDomains, removeDomain, runDomainCheck, saveDomainNames, setDomainEnabled } from "./find/domain"
 import { htmlResponse, json, readBody, textResponse } from "./core/http"
-import { requireAdmin, requireCron } from "./core/auth"
+import { requireAdmin, requireCron, requireRun } from "./core/auth"
 import { bjIso } from "./core/time"
 import { PAGE } from "./console/page"
+import { loadState, stepRun } from "./runner"
 import { PLATFORMS, vaultFor, type Platform } from "./vault"
 import {
   Atomgit,
@@ -18,10 +19,15 @@ import {
   WorkBuddy,
   atomgitEnv,
   codeartsEnv,
+  dispatchStep,
   errorResponse,
+  executeUnit,
+  hasSelfBinding,
+  localExecutor,
   mossEnv,
   neteaseEnv,
   qoderEnv,
+  remoteExecutor,
   repath,
   runAll,
   traeEnv,
@@ -58,7 +64,7 @@ export default {
       if (path === "/cron") {
         const c = requireCron(request, env)
         if (!c.ok) return c.res!
-        return json(await runAll(env, url.origin, false, true))
+        return json(await runAll(env, url.origin, false, true, ctx))
       }
 
       // Trae 的授权链接里回调地址写死为 <origin>/oauth/callback，必须留在根路径
@@ -78,7 +84,35 @@ export default {
         const a = requireAdmin(request, env)
         if (!a.ok) return a.res!
         const force = url.searchParams.get("force") === "1"
-        return json(await runAll(env, url.origin, force))
+        return json(await runAll(env, url.origin, force, false, ctx))
+      }
+
+      // 调度用的内部接口：推进一批任务与执行单个任务单元。只认执行口令
+      if (path === "/internal/run/step" && method === "POST") {
+        const a = requireRun(request, env)
+        if (!a.ok) return a.res!
+        const remote = hasSelfBinding(env)
+        const state = await stepRun(
+          env,
+          url.searchParams.get("runId") || "",
+          remote ? remoteExecutor(url.origin) : localExecutor(url.origin),
+          remote ? (e: any, id: string, c: any) => dispatchStep(e, url.origin, id, c) : undefined,
+          ctx
+        )
+        return json({ ok: true, next: state.next, done: state.done })
+      }
+
+      if (path === "/internal/run/unit" && method === "POST") {
+        const a = requireRun(request, env)
+        if (!a.ok) return a.res!
+        const state = await loadState(env, url.searchParams.get("runId") || "")
+        const task = state?.tasks?.[Number(url.searchParams.get("index"))]
+        if (!state || !task) return json({ error: "任务不存在" }, 404)
+        try {
+          return json(await executeUnit(env, task, state.force, url.origin))
+        } catch (e: any) {
+          return json({ error: e?.message || String(e) }, 500)
+        }
       }
 
       // 账号启用 / 停用：六个平台共用一条，开关状态存在加密的账号记录里。
@@ -234,7 +268,7 @@ export default {
         if (!a.ok) return a.res!
         const body = await readBody(request)
         const force = body?.force === true || url.searchParams.get("force") === "1"
-        return json(await runV2exAll(env, force))
+        return json(await runV2exAll(env, force, url.searchParams.get("id") || ""))
       }
 
       // 域名可注册状态：读取、逐个添加、移除、停用与启用、整份替换、检测
@@ -333,7 +367,7 @@ export default {
       (async () => {
         try {
           // 内部占位域名：平台模块只看 path，这里只是拼个完整 URL
-          await runAll(env, "https://internal.invalid", false, true)
+          await runAll(env, "https://internal.invalid", false, true, ctx)
         } catch (err: any) {
           console.error("scheduled failed", err)
         }

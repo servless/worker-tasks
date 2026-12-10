@@ -569,11 +569,13 @@ async function handleRename(request, env) {
 }
 
 async function handleRun(request, env, force) {
+  const only = String(new URL(request.url).searchParams.get('id') ?? '').trim();
   const list = await listAccounts(env);
   const results: any[] = [];
   // 停用的账号本轮不跑，结果里也不出现：定时、外部调度与手动运行一视同仁，强制模式也不例外
   let disabled = 0;
   for (const meta of list) {
+    if (only && meta.id !== only) continue;
     const a = await getAccount(env, meta.id);
     if (!a) continue;
     if (isDisabled(a)) { disabled++; continue; }

@@ -539,13 +539,15 @@ async function signinAccount(env: any, acct: AccountRecord, force: boolean) {
   }
 }
 
-export async function runV2exAll(env: any, force = false) {
+export async function runV2exAll(env: any, force = false, only = "") {
   const store = vault(env)
   const results: any[] = []
   // 停用的账号本轮不跑，结果里也不出现：定时、外部调度与手动运行一视同仁，强制模式也不例外
   let disabled = 0
   let ran = 0
   for (const meta of await store.list()) {
+    // 调度层按账号拆分运行时只跑指定的那一个
+    if (only && meta.id !== only) continue
     const acct = await store.get(meta.id)
     if (!acct) continue
     if (isDisabled(acct)) {

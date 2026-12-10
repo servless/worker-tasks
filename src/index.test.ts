@@ -2532,3 +2532,44 @@ describe("控制台的提示与确认", () => {
     expect(text).toContain("toast('当前读的是环境变量，保存后会改存到 KV', 'warn');")
   })
 })
+
+describe("拆分调用执行", () => {
+  it("/internal/run/step 与 /internal/run/unit 无口令返回 401", async () => {
+    const env = makeEnv()
+    for (const path of ["/internal/run/step", "/internal/run/unit"]) {
+      const res = await worker.fetch(new Request("http://x" + path, { method: "POST" }), env, ctx)
+      expect(res.status).toBe(401)
+    }
+  })
+
+  it("配置自绑定时每个任务单元各走一次独立调用，入口等汇总", async () => {
+    const env: any = makeEnv()
+    const paths: string[] = []
+    env.self = {
+      fetch: async (req: Request) => {
+        paths.push(new URL(req.url).pathname)
+        return worker.fetch(req, env, ctx)
+      },
+    }
+    await env.data.put(
+      "domains",
+      JSON.stringify(Array.from({ length: 12 }, (_, i) => ({ name: `d${i}.com`, enabled: true })))
+    )
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => new Response(JSON.stringify({ code: 200, regdate: "", expdate: "", status: "" }), { status: 200 }))
+    )
+    try {
+      const res = await worker.fetch(new Request("http://x/cron?key=cron-secret"), env, ctx)
+      expect(res.status).toBe(200)
+      const data: any = await res.json()
+      expect(data.domain.results).toHaveLength(12)
+      // 平台清单上每个平台一个任务（没有账号的走探测）+ 两批域名
+      expect(paths.filter((p) => p === "/internal/run/unit")).toHaveLength(10)
+      // 任务多于一批：入口触发一次，中间再续一次
+      expect(paths.filter((p) => p === "/internal/run/step").length).toBeGreaterThanOrEqual(2)
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
+})
