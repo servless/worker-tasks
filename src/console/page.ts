@@ -1615,6 +1615,8 @@ function runAll(){
         });
       });
       if(lines.length) toast(lines, 'err');
+      else if(d.stalled) toast('本轮未跑完：进度已停滞，将在下次调度时自动续跑', 'err');
+      else if(d.pending) toast('部分签到仍在后台推进，完成后会自动发汇总通知');
       else toast('全部签到完成，各平台均无异常');
       return loadAll();
     })

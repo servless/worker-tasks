@@ -96,7 +96,7 @@ export default {
           env,
           url.searchParams.get("runId") || "",
           remote ? remoteExecutor(url.origin) : localExecutor(url.origin),
-          remote ? (e: any, id: string, c: any) => dispatchStep(e, url.origin, id, c) : undefined,
+          remote ? (e: any, id: string, c: any) => dispatchStep(e, url.origin, id) : undefined,
           ctx
         )
         return json({ ok: true, next: state.next, done: state.done })

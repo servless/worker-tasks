@@ -11,6 +11,8 @@ import { runV2exAll } from "./platforms/v2ex/index"
 import { runDomainCheck } from "./find/domain"
 import {
   buildResult,
+  markStalled,
+  resumeStalledRun,
   startRun,
   stepRun,
   waitRun,
@@ -174,15 +176,26 @@ export function remoteExecutor(origin: string): UnitExecutor {
 
 export const hasSelfBinding = (env: any): boolean => !!env?.self?.fetch
 
-/** 触发下一批：交给自绑定后立即返回，不在当前调用里等它跑完 */
-export async function dispatchStep(env: any, origin: string, runId: string, ctx: any): Promise<void> {
+/** 触发下一批：带短重试；全部失败时返回 dispatched=false，由 stepRun 降级为本地推进 */
+export async function dispatchStep(env: any, origin: string, runId: string): Promise<{ dispatched: boolean }> {
   const target = new URL(`/internal/run/step?runId=${encodeURIComponent(runId)}`, origin)
-  const p = env.self.fetch(
-    new Request(target.toString(), { method: "POST", headers: { "X-Admin-Token": runToken(env) } })
-  )
-  if (ctx?.waitUntil) ctx.waitUntil(p)
-  else await p
+  const init = { method: "POST", headers: { "X-Admin-Token": runToken(env) } }
+  for (let i = 0; i < 3; i++) {
+    try {
+      const res = await env.self.fetch(new Request(target.toString(), init))
+      if (res.ok) {
+        await res.text().catch(() => "")
+        return { dispatched: true }
+      }
+    } catch {
+      // 网络错误走重试
+    }
+    await sleep(500 * (i + 1))
+  }
+  return { dispatched: false }
 }
+
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
 
 /**
  * 跑一轮全部任务并发出汇总通知。
@@ -192,17 +205,33 @@ export async function dispatchStep(env: any, origin: string, runId: string, ctx:
  * 整轮拆成多次调用执行：配置了自绑定时每个账号在自己的调用里跑，
  * 入口只等结果；没配置时在当前调用里跑完（账号多时仍会撞上子请求上限）。
  */
-export async function runAll(env: any, origin: string, force: boolean, withDomain = false, ctx: any = {}) {
+export async function runAll(
+  env: any,
+  origin: string,
+  force: boolean,
+  withDomain = false,
+  ctx: any = {},
+  waitMs?: number
+) {
+  // 断链自愈：把之前停滞的轮次续跑起来（fire-and-forget，不阻塞本轮）
+  if (hasSelfBinding(env) && ctx?.waitUntil) {
+    ctx.waitUntil(
+      resumeStalledRun(env, (e: any, id: string) => dispatchStep(e, origin, id), ctx).catch(() => {})
+    )
+  }
   const { runId } = await startRun(env, { force, withDomain })
   if (!hasSelfBinding(env)) {
     const state = await stepRun(env, runId, localExecutor(origin))
     return state.result ?? buildResult(state)
   }
-  await dispatchStep(env, origin, runId, ctx)
-  const state = await waitRun(env, runId)
+  await dispatchStep(env, origin, runId)
+  const state = await waitRun(env, runId, waitMs)
   if (state.done && state.result) return state.result
-  // 等待超时：先返回已完成的部分，剩余任务由后台链跑完并照常发通知
-  return { ...buildResult(state), pending: true }
+  // 等待超时：确认链路仍在推进再返回 pending；触发失败则标记停滞，等下次调度续跑
+  const r = await dispatchStep(env, origin, runId)
+  if (r.dispatched) return { ...buildResult(state), pending: true }
+  await markStalled(env, runId)
+  return { ...buildResult(state), stalled: true }
 }
 
 /** 内部错误统一转 JSON，避免 Worker 直接抛 500 空白响应 */

@@ -34,6 +34,10 @@ export interface RunState {
   errors: Record<string, string>
   done: boolean
   result?: Record<string, any>
+  /** 最后一次推进的时刻；用于判定轮次是否停滞 */
+  beat?: string
+  /** 超过停滞时限仍未推进；续跑恢复推进后清除 */
+  stalled?: boolean
 }
 
 /** 一次批次调用里最多跑几个执行单元：加上触发下一批的那一个子请求，远低于免费版 50 的上限 */
@@ -44,6 +48,8 @@ export const DOMAIN_BATCH = 10
 export const WAIT_MS = 80_000
 /** 运行状态在 KV 里保留多久 */
 const STATE_TTL = 3600
+/** 轮次超过这么久没有推进就视为停滞，可被后续调度续跑 */
+export const STALL_MS = 5 * 60_000
 const POLL_MS = 2000
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
@@ -67,6 +73,8 @@ export async function loadState(env: any, runId: string): Promise<RunState | nul
 }
 
 async function saveState(env: any, runId: string, state: RunState) {
+  // 用可被 Date.parse 解析的 UTC ISO 串；bjIso 的「 +08:00」后缀解析不出来
+  state.beat = new Date().toISOString()
   await kv(env).put(stateKey(runId), JSON.stringify(state), { expirationTtl: STATE_TTL })
 }
 
@@ -129,8 +137,8 @@ export type UnitExecutor = (
   runId: string
 ) => Promise<UnitResult>
 
-/** 触发下一批：交给下一次调用执行，当前调用不等它跑完 */
-export type StepDispatcher = (env: any, runId: string, ctx: any) => Promise<void>
+/** 触发下一批：交给下一次调用执行，当前调用不等它跑完；触发失败时返回 dispatched=false，由调用方降级本地推进 */
+export type StepDispatcher = (env: any, runId: string, ctx: any) => Promise<{ dispatched: boolean }>
 
 /**
  * 跑一批任务并推进状态；还有任务时触发下一批，全部跑完后发汇总通知。
@@ -146,6 +154,8 @@ export async function stepRun(
   const state = await loadState(env, runId)
   if (!state) throw new Error("运行状态不存在或已过期")
   if (state.done) return state
+  // 状态重新开始推进：清除停滞标记（随下一批第一次落盘一起写回）
+  state.stalled = false
 
   while (state.next < state.tasks.length) {
     const end = Math.min(state.next + BATCH_SIZE, state.tasks.length)
@@ -168,8 +178,9 @@ export async function stepRun(
       await saveState(env, runId, state)
     }
     if (dispatch && state.next < state.tasks.length) {
-      await dispatch(env, runId, ctx)
-      return state
+      const r = await dispatch(env, runId, ctx)
+      if (r?.dispatched) return state
+      // 触发失败：不提前返回，降级为在当前调用里继续跑剩余任务
     }
   }
 
@@ -186,8 +197,43 @@ async function finishRun(env: any, runId: string, state: RunState): Promise<RunS
   }
   state.result = result
   state.done = true
+  state.stalled = false
   await saveState(env, runId, state)
   return state
+}
+
+/** 入口等待超时且触发失败时调用：把轮次标记为停滞，等待后续调度续跑 */
+export async function markStalled(env: any, runId: string): Promise<void> {
+  const state = await loadState(env, runId)
+  if (!state || state.done) return
+  state.stalled = true
+  await saveState(env, runId, state)
+}
+
+/**
+ * 断链自愈：找出长时间没有推进的未完成轮次，标记停滞并逐个续跑。
+ * 挂在调度入口（cron、/cron、/api/run-all）上 fire-and-forget 调用，不阻塞本轮。
+ */
+export async function resumeStalledRun(
+  env: any,
+  dispatch: StepDispatcher,
+  ctx: any = {}
+): Promise<string[]> {
+  const list = await kv(env).list({ prefix: "run:" })
+  const resumed: string[] = []
+  for (const key of list.keys) {
+    const runId = String(key.name).slice("run:".length)
+    if (!runId) continue
+    const state = await loadState(env, runId)
+    if (!state || state.done) continue
+    const beat = Date.parse(state.beat || state.at || "")
+    if (Number.isFinite(beat) && Date.now() - beat <= STALL_MS) continue
+    state.stalled = true
+    await saveState(env, runId, state)
+    const r = await dispatch(env, runId, ctx)
+    if (r?.dispatched) resumed.push(runId)
+  }
+  return resumed
 }
 
 const COOLING = ["rate", "cooldown", "pending"]

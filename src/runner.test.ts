@@ -1,5 +1,16 @@
 import { describe, expect, it, vi } from "vitest"
-import { BATCH_SIZE, buildResult, loadState, planTasks, startRun, stepRun, waitRun, type RunTask } from "./runner"
+import {
+  BATCH_SIZE,
+  buildResult,
+  loadState,
+  planTasks,
+  resumeStalledRun,
+  startRun,
+  stepRun,
+  waitRun,
+  type RunTask,
+} from "./runner"
+import { runAll } from "./shell"
 
 function fakeKV() {
   const store = new Map<string, string>()
@@ -103,7 +114,7 @@ describe("批次推进", () => {
     await seedAccounts(env, "trae", Array.from({ length: BATCH_SIZE + 3 }, (_, i) => `a${i}`))
     const { runId } = await startRun(env, { force: false, withDomain: false })
     const execute = stubExecutor()
-    const dispatch = vi.fn(async () => {})
+    const dispatch = vi.fn(async () => ({ dispatched: true }))
 
     const state = await stepRun(env, runId, execute, dispatch)
 
@@ -158,6 +169,74 @@ describe("批次推进", () => {
   it("状态不存在时报错", async () => {
     await expect(stepRun(makeEnv(), "nope", stubExecutor())).rejects.toThrow(/运行状态/)
   })
+
+  it("触发下一批失败时降级为本地推进，剩余任务在同一调用内跑完", async () => {
+    const env = makeEnv()
+    await seedAccounts(env, "trae", Array.from({ length: BATCH_SIZE + 2 }, (_, i) => `a${i}`))
+    const { runId } = await startRun(env, { force: false, withDomain: false })
+    const execute = stubExecutor()
+    const dispatch = vi.fn(async () => ({ dispatched: false }))
+
+    const state = await stepRun(env, runId, execute, dispatch)
+
+    expect(state.done).toBe(true)
+    expect(state.next).toBe(state.tasks.length)
+    expect(execute).toHaveBeenCalledTimes(state.tasks.length)
+  })
+})
+
+describe("断链自愈", () => {
+  it("resumeStalledRun 只续跑停滞的轮次，恢复推进后清除停滞标记", async () => {
+    const env = makeEnv()
+    await seedAccounts(env, "trae", ["a1"])
+    const stale = await startRun(env, { force: false, withDomain: false })
+    const fresh = await startRun(env, { force: false, withDomain: false })
+    // 把 stale 的 beat 改成很久以前，模拟链路断开后的停滞状态
+    const s = (await loadState(env, stale.runId))!
+    s.beat = new Date(Date.now() - 10 * 60_000).toISOString()
+    await env.data.put(`run:${stale.runId}`, JSON.stringify(s))
+
+    const dispatch = vi.fn(async () => ({ dispatched: true }))
+    const resumed = await resumeStalledRun(env, dispatch)
+
+    expect(resumed).toEqual([stale.runId])
+    expect(dispatch).toHaveBeenCalledTimes(1)
+    expect((await loadState(env, stale.runId))?.stalled).toBe(true)
+    expect((await loadState(env, fresh.runId))?.stalled).toBeUndefined()
+    // 续跑重新推进后，停滞标记清除
+    await stepRun(env, stale.runId, stubExecutor())
+    expect((await loadState(env, stale.runId))?.stalled).toBe(false)
+  })
+})
+
+describe("runAll 超时路径", () => {
+  function selfEnv(handler: () => Response) {
+    const env = makeEnv()
+    ;(env as any).self = { fetch: async () => handler() }
+    return env
+  }
+
+  it("链路仍在推进时返回 pending", async () => {
+    // 自绑定请求只回 200，不真正执行任务：状态不推进，等 0ms 直接超时
+    const env = selfEnv(() => new Response(JSON.stringify({ ok: true, next: 0 }), { status: 200 }))
+
+    const result = await runAll(env, "https://internal.invalid", false, false, {}, 0)
+
+    expect(result.pending).toBe(true)
+    expect(result.stalled).toBeUndefined()
+  })
+
+  it(
+    "触发失败时标记停滞并返回 stalled",
+    async () => {
+      const env = selfEnv(() => new Response("no", { status: 500 }))
+      // 首尾两次触发各重试 3 次、退避共约 3 秒，给足测试超时
+      const result = await runAll(env, "https://internal.invalid", false, false, {}, 0)
+
+      expect(result.stalled).toBe(true)
+    },
+    15_000
+  )
 })
 
 describe("汇总", () => {
